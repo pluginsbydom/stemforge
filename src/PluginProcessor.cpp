@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "SafePaths.h"
 
 namespace
 {
@@ -255,8 +256,9 @@ void StemForgeAudioProcessor::setStateInformation (const void* data, const int s
         return;
 
     const auto state = juce::ValueTree::fromXml (*xml);
-    currentSource = juce::File (state.getProperty ("source").toString());
-    const auto manifest = juce::File (state.getProperty ("manifest").toString());
+    currentSource = stemforge::localFileFromProject (state.getProperty ("source").toString());
+    const auto manifestPath = state.getProperty ("manifest").toString();
+    const auto manifest = stemforge::cachedManifestFromProject (manifestPath, cacheRoot());
 
     for (int childIndex = 0; childIndex < state.getNumChildren(); ++childIndex)
     {
@@ -277,7 +279,7 @@ void StemForgeAudioProcessor::setStateInformation (const void* data, const int s
 
     if (manifest.existsAsFile() && restoreManifest (manifest, currentSource))
         updateStatus (1.0, currentSource.existsAsFile() ? "Restored cached stems." : "Restored stems; source file is missing.");
-    else if (manifest.getFullPathName().isNotEmpty())
+    else if (manifestPath.isNotEmpty())
         updateStatus (0.0, "Cached stems are missing. Relocate the source or separate it again.");
 }
 

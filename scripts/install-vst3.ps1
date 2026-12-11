@@ -27,12 +27,16 @@ if (-not $WorkerOnly) {
 }
 
 if ($InstallWorker -or $WorkerOnly) {
-    $sourceWorker = Join-Path $projectRoot 'worker\dist\stem_worker.exe'
-    if (-not (Test-Path -LiteralPath $sourceWorker)) {
+    $sourceWorker = Join-Path $projectRoot 'worker\dist\stem_worker'
+    if (-not (Test-Path -LiteralPath (Join-Path $sourceWorker 'stem_worker.exe'))) {
         throw 'Packaged worker not found. Run scripts/package-worker.ps1 first.'
     }
     $workerDirectory = Join-Path $env:APPDATA 'StemForge\worker'
     New-Item -ItemType Directory -Path $workerDirectory -Force | Out-Null
-    Copy-Item -LiteralPath $sourceWorker -Destination (Join-Path $workerDirectory 'stem_worker.exe') -Force
+    foreach ($item in 'stem_worker.exe', '_internal') {
+        $target = Join-Path $workerDirectory $item
+        if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+        Copy-Item -LiteralPath (Join-Path $sourceWorker $item) -Destination $target -Recurse
+    }
     Write-Host "Installed worker: $workerDirectory\stem_worker.exe"
 }

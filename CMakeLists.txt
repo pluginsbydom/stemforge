@@ -16,8 +16,8 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(StemForge
-    COMPANY_NAME "Personal"
-    BUNDLE_ID "com.personal.stemforge"
+    COMPANY_NAME "Plugins by Dom"
+    BUNDLE_ID "com.pluginsbydom.stemforge"
     PLUGIN_MANUFACTURER_CODE StFg
     PLUGIN_CODE Sfg1
     FORMATS VST3 Standalone
@@ -36,6 +36,7 @@ target_sources(StemForge PRIVATE
     src/PluginEditor.h
     src/PluginProcessor.cpp
     src/PluginProcessor.h
+    src/SafePaths.h
     src/StemMixer.cpp
     src/StemMixer.h
     src/StemTypes.h
@@ -49,7 +50,6 @@ target_compile_definitions(StemForge PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
-    STEMFORGE_WORKER_SCRIPT="${STEMFORGE_WORKER_SCRIPT_PATH}"
 )
 
 target_link_libraries(StemForge PRIVATE
@@ -69,6 +69,13 @@ target_link_libraries(StemForge PRIVATE
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags
 )
+
+option(STEMFORGE_DEV_WORKER "Let the plugin run the worker script from this checkout. Never ship this." OFF)
+if(STEMFORGE_DEV_WORKER)
+    target_compile_definitions(StemForge PRIVATE
+        STEMFORGE_DEV_WORKER=1
+        STEMFORGE_WORKER_SCRIPT="${STEMFORGE_WORKER_SCRIPT_PATH}")
+endif()
 
 juce_generate_juce_header(StemForge)
 

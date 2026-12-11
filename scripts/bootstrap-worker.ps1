@@ -26,14 +26,14 @@ if (-not (Test-Path -LiteralPath $venvPython)) {
 
 $useCuda = (-not $CpuOnly) -and [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue)
 if ($useCuda) {
-    Write-Host 'Installing the CUDA 12.8 PyTorch runtime.'
-    & $venvPython -m pip install 'torch==2.8.0' 'torchaudio==2.8.0' --index-url 'https://download.pytorch.org/whl/cu128'
+    Write-Host 'Installing the CUDA 13.2 PyTorch runtime.'
+    & $venvPython -m pip install 'torch==2.15.0' 'torchaudio==2.11.1' --index-url 'https://download.pytorch.org/whl/cu132'
 } else {
     Write-Host 'Installing the CPU PyTorch runtime.'
-    & $venvPython -m pip install 'torch==2.8.0' 'torchaudio==2.8.0' --index-url 'https://download.pytorch.org/whl/cpu'
+    & $venvPython -m pip install 'torch==2.15.0' 'torchaudio==2.11.1' --index-url 'https://download.pytorch.org/whl/cpu'
 }
 
-& $venvPython -m pip install -r (Join-Path $projectRoot 'worker\requirements-dev.txt')
+& $venvPython -m pip install -r (Join-Path $projectRoot 'worker\requirements.lock.txt')
 & $venvPython (Join-Path $projectRoot 'worker\stem_worker.py') --self-test
 
 $env:STEMFORGE_PYTHON = $venvPython

@@ -188,6 +188,10 @@ def run_separation(
         os.environ.setdefault("HF_HOME", str(model_root / "huggingface"))
         os.environ.setdefault("TORCH_HOME", str(model_root / "torch"))
 
+        # Demucs may start ffmpeg by name, and Windows looks in the current folder first.
+        if getattr(sys, "frozen", False):
+            os.chdir(Path(sys.executable).parent)
+
         emit_progress(job_id, 0.08, "Loading audio runtime…")
         import soundfile as sf
         import torch
@@ -215,7 +219,8 @@ def run_separation(
         emit_progress(job_id, 0.12, f"Loading {MODEL_NAME} on {device.upper()}…")
         factory = separator_factory or Separator
         separator = factory(
-            model=request["model"],
+            # "hf://" loads safetensors only. A bare name falls back to a pickle download, which can run code.
+            model="hf://" + request["model"],
             device=device,
             shifts=1,
             overlap=0.25,
@@ -287,6 +292,16 @@ def main() -> int:
         assert resolve_device("auto", True) == "cuda"
         assert resolve_device("auto", False) == "cpu"
         print("StemForge worker self-test passed.")
+        return 0
+    if "--import-self-test" in sys.argv:
+        import soundfile  # noqa: F401
+        import torch
+        import torchaudio.functional as audio_functional
+        from demucs.api import Separator  # noqa: F401
+        from demucs.hf import get_hf_model  # noqa: F401
+
+        assert audio_functional.resample(torch.zeros(2, 44100), 44100, 48000).shape == (2, 48000)
+        print("StemForge packaged worker self-test passed.")
         return 0
 
     job_id = "unknown"

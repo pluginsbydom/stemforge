@@ -22,10 +22,16 @@ juce::String quoteArgument (juce::String value)
 
 juce::File installedWorkerFile()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-        .getChildFile ("StemForge")
-        .getChildFile ("worker")
-        .getChildFile ("stem_worker.exe");
+    for (const auto& folder : { juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory)
+                                  .getChildFile ("Plugins by Dom").getChildFile ("StemForge"),
+                              juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                                  .getChildFile ("StemForge") })
+    {
+        const auto worker = folder.getChildFile ("worker").getChildFile ("stem_worker.exe");
+        if (worker.existsAsFile())
+            return worker;
+    }
+    return {};
 }
 
 #if JUCE_WINDOWS
@@ -170,6 +176,7 @@ juce::String WorkerClient::resolveCommandLine() const
     if (installed.existsAsFile())
         return quoteArgument (installed.getFullPathName());
 
+#if STEMFORGE_DEV_WORKER
     const auto configuredWorker = juce::SystemStats::getEnvironmentVariable ("STEMFORGE_WORKER", {});
     if (configuredWorker.isNotEmpty())
         return quoteArgument (configuredWorker);
@@ -187,6 +194,9 @@ juce::String WorkerClient::resolveCommandLine() const
     }
 
     return quoteArgument (python) + " -u " + quoteArgument (script);
+#else
+    return {};
+#endif
 }
 
 juce::File WorkerClient::partialJobDirectory() const
@@ -326,7 +336,8 @@ void WorkerClient::run()
     }
 
     HANDLE job = nullptr, process = nullptr;
-    const auto created = launchWorker (resolveCommandLine(), stdinRead, stdoutWrite, job, process);
+    const auto command = resolveCommandLine();
+    const auto created = command.isNotEmpty() && launchWorker (command, stdinRead, stdoutWrite, job, process);
     CloseHandle (stdoutWrite);
     CloseHandle (stdinRead);
 
@@ -335,7 +346,8 @@ void WorkerClient::run()
         CloseHandle (stdoutRead);
         CloseHandle (stdinWrite);
         running.store (false);
-        fail ("Could not start the worker. Run scripts/bootstrap-worker.ps1 or set STEMFORGE_PYTHON.");
+        fail (command.isEmpty() ? "The StemForge worker is not installed. Reinstall StemForge."
+                                : "Could not start the StemForge worker. Reinstall StemForge.");
         return;
     }
 

@@ -1,8 +1,14 @@
 # StemForge
 
-StemForge is a Windows VST3 and standalone prototype that separates a local song into synchronized vocals, drums, bass, guitar, piano, and other stems. The UI stays inside JUCE while a separate Python process runs Demucs, so model loading and inference never happen on the DAW audio thread.
+StemForge is a free Windows VST® plugin (VST3) and standalone app that separates a local song into synchronized vocals, drums, bass, guitar, piano, and other stems. The UI stays inside JUCE while a separate Python process runs Demucs, so model loading and inference never happen on the DAW audio thread.
 
-This folder is the independent StemForge repository. Run the commands below from this folder. The sibling TrackLens project has its own repository and build.
+## Install
+
+Download `StemForge-<version>-Setup.exe` from [Releases](https://github.com/pluginsbydom/stemforge/releases) and run it, then rescan plugins in your DAW. Requires 64-bit Windows 10 or 11.
+
+The installer is not code-signed, so Windows may warn about an unknown publisher. Check the download against the SHA256 listed with the release.
+
+The first separation downloads the AI model, so it needs an internet connection. After that, your audio never leaves your computer.
 
 ## Current workflow
 
@@ -22,7 +28,7 @@ The preview transport is intentionally independent of the FL Studio timeline. Gu
 - Python 3.11 x64
 - Git
 
-JUCE 9.0.2 is fetched by CMake. JUCE licensing and the Demucs/model/data licenses must be reviewed before distributing this project; this repository is configured only as a personal prototype.
+JUCE 9.0.2 is fetched by CMake. Run all commands from this folder.
 
 ## Set up the worker
 
@@ -32,7 +38,7 @@ From PowerShell:
 ./scripts/bootstrap-worker.ps1
 ```
 
-This creates `.venv`, installs the pinned worker dependencies, and records the interpreter in the `STEMFORGE_PYTHON` environment variable for the current shell. Model weights are downloaded by Demucs on the first separation.
+This creates `.venv`, installs the exact worker dependencies in `worker/requirements.lock.txt`, and records the interpreter in the `STEMFORGE_PYTHON` environment variable for the current shell. Model weights are downloaded by Demucs on the first separation.
 
 Development builds also recognize a portable interpreter at `../.tools/python311/python.exe`; this workspace uses that fallback so no global Python installation is required.
 
@@ -52,12 +58,24 @@ The standalone executable and VST3 bundle are placed under `build-ninja/StemForg
 
 For a system-wide installation, run an elevated PowerShell and add `-SystemWide`.
 
-For development, StemForge uses the worker script in this checkout. For a portable local installation, build the worker executable and install both artifacts:
+A normal build only runs an installed worker. To run the worker script from this checkout instead, use `./scripts/build.ps1 -DevWorker`. Never share that build.
+
+For a local installation, build the worker executable and install both artifacts:
 
 ```powershell
 ./scripts/package-worker.ps1
 ./scripts/install-vst3.ps1 -InstallWorker
 ```
+
+## Build the installer
+
+Needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`) and a worker environment made by `bootstrap-worker.ps1`:
+
+```powershell
+./scripts/build-installer.ps1
+```
+
+The result is in `installer/build/out`.
 
 ## Tests
 
@@ -82,3 +100,11 @@ Request:
 ```
 
 Events are `progress`, `complete`, or `error`. A complete event includes `manifestPath`, cache status, sample rate, duration, and the six stem paths. Killing the worker cancels a job; all writes occur under `.partial/<jobId>` until the cache entry is complete.
+
+## License
+
+StemForge's source code is under the [MIT license](LICENSE). It builds with JUCE under the AGPLv3, so the built plugin, app and installer are distributed under the [AGPLv3](installer/AGPL-3.0.txt). If you want to ship a closed-source build, you need your own [JUCE license](https://juce.com/get-juce/).
+
+**The AI model is not covered by these licenses and is for non-commercial use.** StemForge downloads `htdemucs_6s` from Hugging Face; no clear license for it has been published. [Demucs' author says](https://github.com/adefossez/demucs#license) it was trained on Meta's internal data, "which likely means CC-NC-BY".
+
+The installer includes every third-party license. VST is a registered trademark of Steinberg Media Technologies GmbH.

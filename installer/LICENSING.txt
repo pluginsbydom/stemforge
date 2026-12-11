@@ -1,0 +1,30 @@
+StemForge by Plugins by Dom
+===========================
+
+StemForge is free. Its own source code is under the MIT license.
+
+The plugin and app in this installer are built with JUCE, used under the GNU
+Affero General Public License version 3 (AGPLv3). As built programs, they are
+therefore distributed under the AGPLv3. The complete source, including the
+build scripts, is at:
+
+    https://github.com/pluginsbydom/stemforge
+
+JUCE 9.0.2 source: https://github.com/juce-framework/JUCE/tree/9.0.2
+
+The separate worker program contains Python and open source libraries under
+their own licenses. libsndfile and lameenc are under the LGPL: you may replace
+them, using the source and build scripts above.
+
+Every license text is installed in the "licenses" folder.
+
+The AI model
+------------
+StemForge downloads the htdemucs_6s model from Hugging Face the first time you
+separate a song. The model is not part of this installer, and no clear license
+for it has been published. Demucs' author says it was trained on Meta's
+internal data, "which likely means CC-NC-BY". Treat it as non-commercial only.
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.
+
+There is no warranty.

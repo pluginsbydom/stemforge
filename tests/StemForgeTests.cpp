@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 #include <iostream>
 #define REQUIRE(condition) do { if (!(condition)) { std::cerr << "Check failed at line " << __LINE__ << std::endl; return 1; } } while (false)
+#include "../src/SafePaths.h"
 #include "../src/StemMixer.h"
 
 namespace
@@ -167,8 +168,29 @@ int testSeeksKeepStemsTogether (const juce::File& folder)
 }
 }
 
+int testSafePaths()
+{
+    using namespace stemforge;
+    const juce::File root ("C:\\cache");
+    for (const auto* path : { "\\\\server\\share\\manifest.json", "//server/share/manifest.json", "\\/server\\share\\manifest.json",
+                              " \\\\server\\share\\manifest.json", "\\\\?\\UNC\\server\\share\\manifest.json", "manifest.json", "" })
+    {
+        REQUIRE (localFileFromProject (path) == juce::File());
+        REQUIRE (cachedManifestFromProject (path, root) == juce::File());
+    }
+    REQUIRE (localFileFromProject ("D:\\Music\\song.wav") == juce::File ("D:\\Music\\song.wav"));
+    REQUIRE (cachedManifestFromProject ("C:\\cache\\abc\\manifest.json", root) == juce::File ("C:\\cache\\abc\\manifest.json"));
+    REQUIRE (cachedManifestFromProject ("C:\\cache\\..\\other\\manifest.json", root) == juce::File());
+    REQUIRE (cachedManifestFromProject ("C:\\other\\manifest.json", root) == juce::File());
+    REQUIRE (cachedManifestFromProject ("C:\\cache\\abc\\other.json", root) == juce::File());
+    return 0;
+}
+
 int main()
 {
+    if (testSafePaths() != 0)
+        return 1;
+
     const juce::ScopedJuceInitialiser_GUI juceRuntime;
     const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
         .getNonexistentChildFile ("stemforge-native-tests", {}, false);
