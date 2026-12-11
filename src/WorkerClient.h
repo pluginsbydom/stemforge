@@ -32,7 +32,7 @@ public:
                    bool forceReprocess = false);
     void cancelJob();
 
-    [[nodiscard]] bool isRunningJob() const noexcept { return running.load(); }
+    [[nodiscard]] bool isRunningJob() const noexcept { return running.load() || isThreadRunning(); }
     [[nodiscard]] juce::String currentJobId() const;
 
 private:
@@ -64,7 +64,7 @@ private:
     std::atomic<bool> cancelled { false };
 
 #if JUCE_WINDOWS
-    void* processHandle = nullptr;
+    void* workerJob = nullptr;
 #endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WorkerClient)
