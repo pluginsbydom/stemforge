@@ -20,7 +20,7 @@ OutputBaseFilename=StemForge-test-setup
 #else
 AppId={{7B0F5A34-6C1E-4C0B-9E55-3D2A8F1C6E01}
 PrivilegesRequired=admin
-OutputBaseFilename=StemForge-{#AppVersion}-Setup
+OutputBaseFilename=StemForge-Setup
 #endif
 AppName=StemForge
 AppVersion={#AppVersion}
