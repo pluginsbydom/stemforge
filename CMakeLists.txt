@@ -78,9 +78,14 @@ if(STEMFORGE_BUILD_TESTS)
     juce_add_console_app(StemForgeTests PRODUCT_NAME "StemForgeTests")
     target_sources(StemForgeTests PRIVATE
         tests/StemForgeTests.cpp
+        src/StemMixer.cpp
+        src/StemMixer.h
         src/StemTypes.h
     )
     target_link_libraries(StemForgeTests PRIVATE
+        juce::juce_audio_basics
+        juce::juce_audio_devices
+        juce::juce_audio_formats
         juce::juce_core
         juce::juce_data_structures
     )

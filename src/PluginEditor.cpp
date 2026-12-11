@@ -139,9 +139,8 @@ void StemForgeAudioProcessorEditor::paint (juce::Graphics& graphics)
     graphics.setColour (dragActive ? accent : secondary.withAlpha (0.5f));
     graphics.drawRoundedRectangle (dropArea.toFloat(), 12.0f, dragActive ? 2.0f : 1.0f);
 
-    auto mixerArea = getLocalBounds().reduced (20).withTrimmedTop (245).withTrimmedBottom (65);
     graphics.setColour (panel.withAlpha (0.72f));
-    graphics.fillRoundedRectangle (mixerArea.toFloat(), 12.0f);
+    graphics.fillRoundedRectangle (mixerPanel.toFloat(), 12.0f);
 }
 
 void StemForgeAudioProcessorEditor::resized()
@@ -163,8 +162,9 @@ void StemForgeAudioProcessorEditor::resized()
     timeLabel.setBounds (transport.removeFromRight (110).reduced (4, 10));
     positionSlider.setBounds (transport.reduced (10, 9));
 
-    auto mixer = area.removeFromTop (juce::jmin (area.getHeight() - 55, 6 * 48 + 18)).reduced (12, 10);
-    const auto rowHeight = juce::jmax (42, mixer.getHeight() / 6);
+    mixerPanel = area.removeFromTop (juce::jmin (area.getHeight() - 55, 6 * 48 + 18));
+    auto mixer = mixerPanel.reduced (12, 10);
+    const auto rowHeight = mixer.getHeight() / 6;
     for (std::size_t index = 0; index < stemforge::stemCount; ++index)
     {
         auto row = mixer.removeFromTop (rowHeight);

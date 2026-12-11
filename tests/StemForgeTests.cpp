@@ -1,19 +1,137 @@
 #include <JuceHeader.h>
-#include "../src/StemTypes.h"
+#include <iostream>
+#define REQUIRE(condition) do { if (!(condition)) { std::cerr << "Check failed at line " << __LINE__ << std::endl; return 1; } } while (false)
+#include "../src/StemMixer.h"
+
+namespace
+{
+constexpr double sampleRate = 48000.0;
+constexpr int blockSize = 480;
+constexpr float stemLevel = 0.1f;
+
+bool writeStem (const juce::File& file)
+{
+    juce::AudioBuffer<float> audio (2, static_cast<int> (sampleRate) * 2);
+    for (int channel = 0; channel < 2; ++channel)
+        juce::FloatVectorOperations::fill (audio.getWritePointer (channel), stemLevel, audio.getNumSamples());
+    std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+    if (stream == nullptr)
+        return false;
+    const auto writer = juce::WavAudioFormat().createWriterFor (
+        stream, juce::AudioFormatWriterOptions().withSampleRate (sampleRate).withNumChannels (2).withBitsPerSample (24));
+    return writer != nullptr && writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+}
+
+float renderedPeak (stemforge::StemMixer& mixer)
+{
+    juce::AudioBuffer<float> block (2, blockSize);
+    mixer.renderNextBlock (block);
+    return block.getMagnitude (0, blockSize);
+}
+
+bool near (const float actual, const float expected) { return std::abs (actual - expected) < 0.01f; }
+
+template <typename Function>
+double millisecondsFor (Function&& function)
+{
+    const auto start = juce::Time::getMillisecondCounterHiRes();
+    function();
+    return juce::Time::getMillisecondCounterHiRes() - start;
+}
+
+int testTypes()
+{
+    static_assert (stemforge::stemCount == 6);
+    REQUIRE (juce::String (stemforge::stemNames[0]) == "vocals");
+    REQUIRE (juce::String (stemforge::stemNames[5]) == "other");
+    REQUIRE (stemforge::displayName (0) == "Vocals");
+
+    const stemforge::StemMixState defaultState;
+    REQUIRE (defaultState.gain == 1.0f);
+    REQUIRE (! defaultState.muted);
+    REQUIRE (! defaultState.solo);
+    REQUIRE (std::atomic<stemforge::StemMixState> {}.is_lock_free());
+    return 0;
+}
+
+int testMixer (const juce::File& folder)
+{
+    stemforge::SeparationResult result;
+    result.manifestFile = folder.getChildFile ("stems.json");
+    result.durationSeconds = 2.0;
+    REQUIRE (result.manifestFile.replaceWithText ("{}"));
+    for (std::size_t index = 0; index < stemforge::stemCount; ++index)
+    {
+        result.stems[index] = { stemforge::stemNames[index],
+                                folder.getChildFile (juce::String (stemforge::stemNames[index]) + ".wav") };
+        REQUIRE (writeStem (result.stems[index].file));
+    }
+
+    stemforge::StemMixer mixer;
+    mixer.prepareToPlay (blockSize, sampleRate);
+    REQUIRE (! mixer.hasStems());
+
+    juce::String error;
+    REQUIRE (mixer.load (result, error));
+    REQUIRE (mixer.hasStems());
+    REQUIRE (renderedPeak (mixer) == 0.0f);
+
+    mixer.play();
+    REQUIRE (mixer.isPlaying());
+    renderedPeak (mixer);
+    REQUIRE (near (renderedPeak (mixer), 6.0f * stemLevel));
+
+    mixer.setMixState (0, { 1.0f, true, false });
+    REQUIRE (near (renderedPeak (mixer), 5.0f * stemLevel));
+    mixer.setMixState (1, { 0.5f, false, true });
+    REQUIRE (near (renderedPeak (mixer), 0.5f * stemLevel));
+
+    // The first block after Stop fades out; the rest are silent, and Play resumes where it stopped.
+    mixer.stop();
+    REQUIRE (! mixer.isPlaying());
+    juce::AudioBuffer<float> fade (2, blockSize);
+    mixer.renderNextBlock (fade);
+    REQUIRE (fade.getMagnitude (0, 16) > 0.04f);
+    REQUIRE (fade.getMagnitude (256, blockSize - 256) == 0.0f);
+    REQUIRE (renderedPeak (mixer) == 0.0f);
+    const auto stoppedAt = mixer.positionSeconds();
+    REQUIRE (stoppedAt > 0.0);
+    mixer.play();
+    REQUIRE (std::abs (mixer.positionSeconds() - stoppedAt) < 0.001);
+    REQUIRE (near (renderedPeak (mixer), 0.5f * stemLevel));
+
+    // Playing to the end stops by itself; Play then starts over.
+    for (int block = 0; block < 1000 && mixer.isPlaying(); ++block)
+    {
+        renderedPeak (mixer);
+        juce::Thread::sleep (3); // slower than the disk reader, which pauses playback when it falls behind
+    }
+    REQUIRE (! mixer.isPlaying());
+    mixer.play();
+    REQUIRE (mixer.isPlaying());
+    REQUIRE (mixer.positionSeconds() < 0.1);
+
+    const auto exported = folder.getChildFile ("exported");
+    REQUIRE (mixer.exportTo (exported, error));
+    REQUIRE (exported.getNumberOfChildFiles (juce::File::findFiles, "*.wav") == 6);
+
+    // Nothing renders from here on, as when a host has stopped audio: neither call may wait for it.
+    REQUIRE (millisecondsFor ([&] { mixer.stop(); }) < 100.0);
+    mixer.play();
+    REQUIRE (millisecondsFor ([&] { mixer.unload(); }) < 500.0);
+    REQUIRE (! mixer.hasStems());
+    REQUIRE (renderedPeak (mixer) == 0.0f);
+    return 0;
+}
+}
 
 int main()
 {
-    static_assert (stemforge::stemCount == 6);
-    jassert (juce::String (stemforge::stemNames[0]) == "vocals");
-    jassert (juce::String (stemforge::stemNames[5]) == "other");
-
-    stemforge::StemMixState defaultState;
-    jassert (defaultState.gain == 1.0f);
-    jassert (! defaultState.muted);
-    jassert (! defaultState.solo);
-
-    for (std::size_t index = 0; index < stemforge::stemCount; ++index)
-        jassert (stemforge::displayName (index).isNotEmpty());
-
-    return 0;
+    const juce::ScopedJuceInitialiser_GUI juceRuntime;
+    const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+        .getNonexistentChildFile ("stemforge-native-tests", {}, false);
+    REQUIRE (folder.createDirectory());
+    const auto failed = testTypes() != 0 || testMixer (folder) != 0;
+    folder.deleteRecursively();
+    return failed ? 1 : 0;
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <memory>
 #include <JuceHeader.h>
 #include "StemTypes.h"
@@ -39,9 +40,17 @@ private:
     juce::TimeSliceThread readAheadThread { "StemForge stem disk reader" };
     std::array<std::unique_ptr<juce::AudioFormatReaderSource>, stemCount> readerSources;
     std::array<juce::AudioTransportSource, stemCount> transports;
-    std::array<StemMixState, stemCount> mixStates;
+    std::array<std::atomic<StemMixState>, stemCount> mixStates;
+    std::atomic<bool> playing { false };
     SeparationResult currentResult;
-    mutable juce::CriticalSection lock;
+    juce::AudioBuffer<float> scratch;
+
+    // The audio thread try-locks audioLock and outputs silence if it fails, so hold that one only
+    // to change what is loaded or where it plays from. Readers take controlLock, always before audioLock.
+    mutable juce::CriticalSection controlLock;
+    juce::CriticalSection audioLock;
+    bool loaded = false;
+    bool audioWasPlaying = false;
     double deviceSampleRate = 44100.0;
     int blockSize = 512;
     bool prepared = false;

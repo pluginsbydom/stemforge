@@ -16,7 +16,9 @@ if (-not (Test-Path -LiteralPath $python)) {
 }
 
 & $python -m unittest discover -s (Join-Path $projectRoot 'worker\tests') -v
+if ($LASTEXITCODE -ne 0) { throw 'StemForge worker tests failed.' }
 & $python (Join-Path $projectRoot 'worker\stem_worker.py') --self-test
+if ($LASTEXITCODE -ne 0) { throw 'StemForge worker self-test failed.' }
 
 $buildPath = Join-Path $projectRoot 'build-ninja'
 if (Test-Path -LiteralPath (Join-Path $buildPath 'CTestTestfile.cmake')) {

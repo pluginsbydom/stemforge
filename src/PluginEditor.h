@@ -52,6 +52,7 @@ private:
     juce::ProgressBar progressBar { displayedProgress };
     std::unique_ptr<juce::FileChooser> fileChooser;
     bool dragActive = false;
+    juce::Rectangle<int> mixerPanel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StemForgeAudioProcessorEditor)
 };
