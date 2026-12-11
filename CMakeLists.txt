@@ -15,6 +15,23 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(JUCE)
 
+juce_add_binary_data(StemForgeFonts SOURCES
+    assets/fonts/FamiljenGrotesk-500.ttf
+    assets/fonts/FamiljenGrotesk-700.ttf
+)
+
+set(STEMFORGE_VIEW_SOURCES
+    src/LookAndFeel.cpp
+    src/LookAndFeel.h
+    src/StemBands.cpp
+    src/StemBands.h
+    src/StemForgeView.cpp
+    src/StemForgeView.h
+    src/StemPeaks.cpp
+    src/StemPeaks.h
+    src/StemTypes.h
+)
+
 juce_add_plugin(StemForge
     COMPANY_NAME "Plugins by Dom"
     BUNDLE_ID "com.pluginsbydom.stemforge"
@@ -39,9 +56,9 @@ target_sources(StemForge PRIVATE
     src/SafePaths.h
     src/StemMixer.cpp
     src/StemMixer.h
-    src/StemTypes.h
     src/WorkerClient.cpp
     src/WorkerClient.h
+    ${STEMFORGE_VIEW_SOURCES}
 )
 
 file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/worker/stem_worker.py" STEMFORGE_WORKER_SCRIPT_PATH)
@@ -53,6 +70,7 @@ target_compile_definitions(StemForge PRIVATE
 )
 
 target_link_libraries(StemForge PRIVATE
+    StemForgeFonts
     juce::juce_audio_basics
     juce::juce_audio_devices
     juce::juce_audio_formats
@@ -87,6 +105,8 @@ if(STEMFORGE_BUILD_TESTS)
         tests/StemForgeTests.cpp
         src/StemMixer.cpp
         src/StemMixer.h
+        src/StemPeaks.cpp
+        src/StemPeaks.h
         src/StemTypes.h
     )
     target_link_libraries(StemForgeTests PRIVATE
@@ -99,6 +119,19 @@ if(STEMFORGE_BUILD_TESTS)
     target_compile_definitions(StemForgeTests PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
     juce_generate_juce_header(StemForgeTests)
     add_test(NAME StemForgeTests COMMAND StemForgeTests)
+
+    # Draws the window in each of its states to PNG files, for a person to look at.
+    juce_add_console_app(StemForgeUiSnapshot PRODUCT_NAME "StemForgeUiSnapshot")
+    target_sources(StemForgeUiSnapshot PRIVATE tests/UiSnapshot.cpp ${STEMFORGE_VIEW_SOURCES})
+    target_link_libraries(StemForgeUiSnapshot PRIVATE
+        StemForgeFonts
+        juce::juce_audio_formats
+        juce::juce_gui_basics
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+    )
+    target_compile_definitions(StemForgeUiSnapshot PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+    juce_generate_juce_header(StemForgeUiSnapshot)
 
     if(WIN32)
         add_executable(StemForgeVstSmoke tests/VstBundleSmoke.cpp)

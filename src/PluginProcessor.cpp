@@ -95,7 +95,7 @@ bool StemForgeAudioProcessor::startSeparation (const juce::File& source, const b
     updateStatus (0.01, "Starting local separation…");
     if (! worker.startJob (source, cacheRoot(), "auto", forceReprocess))
     {
-        updateStatus (0.0, "Could not start separation. Check the cache folder and worker setup.");
+        updateStatus (0.0, "Could not start separation. Check the cache folder and worker setup.", true);
         return false;
     }
     return true;
@@ -145,6 +145,7 @@ bool StemForgeAudioProcessor::isPreviewPlaying() const             { return mixe
 double StemForgeAudioProcessor::previewPosition() const            { return mixer.positionSeconds(); }
 double StemForgeAudioProcessor::previewDuration() const            { return mixer.durationSeconds(); }
 bool StemForgeAudioProcessor::hasStems() const                      { return mixer.hasStems(); }
+stemforge::SeparationResult StemForgeAudioProcessor::getCurrentResult() const { return mixer.getCurrentResult(); }
 
 void StemForgeAudioProcessor::setStemMixState (const std::size_t index, const stemforge::StemMixState state)
 {
@@ -168,6 +169,12 @@ juce::String StemForgeAudioProcessor::getStatus() const
     return status;
 }
 
+bool StemForgeAudioProcessor::isStatusError() const
+{
+    const juce::ScopedLock lock (stateLock);
+    return statusIsError;
+}
+
 juce::String StemForgeAudioProcessor::getSourceName() const
 {
     const juce::ScopedLock lock (stateLock);
@@ -185,12 +192,13 @@ bool StemForgeAudioProcessor::isSeparating() const
     return worker.isRunningJob();
 }
 
-void StemForgeAudioProcessor::updateStatus (const double fraction, const juce::String& message)
+void StemForgeAudioProcessor::updateStatus (const double fraction, const juce::String& message, const bool isError)
 {
     {
         const juce::ScopedLock lock (stateLock);
         progress = juce::jlimit (0.0, 1.0, fraction);
         status = message;
+        statusIsError = isError;
     }
     sendChangeMessage();
 }
@@ -205,7 +213,7 @@ void StemForgeAudioProcessor::workerCompleted (const stemforge::SeparationResult
     juce::String error;
     if (! mixer.load (result, error))
     {
-        updateStatus (0.0, error);
+        updateStatus (0.0, error, true);
         return;
     }
     currentSource = result.sourceFile;
@@ -214,7 +222,7 @@ void StemForgeAudioProcessor::workerCompleted (const stemforge::SeparationResult
 
 void StemForgeAudioProcessor::workerFailed (const juce::String& message)
 {
-    updateStatus (0.0, message);
+    updateStatus (0.0, message, message != "Separation cancelled.");
 }
 
 bool StemForgeAudioProcessor::restoreManifest (const juce::File& manifest, const juce::File& storedSource)
@@ -280,7 +288,7 @@ void StemForgeAudioProcessor::setStateInformation (const void* data, const int s
     if (manifest.existsAsFile() && restoreManifest (manifest, currentSource))
         updateStatus (1.0, currentSource.existsAsFile() ? "Restored cached stems." : "Restored stems; source file is missing.");
     else if (manifestPath.isNotEmpty())
-        updateStatus (0.0, "Cached stems are missing. Relocate the source or separate it again.");
+        updateStatus (0.0, "Cached stems are missing. Relocate the source or separate it again.", true);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

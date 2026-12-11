@@ -52,15 +52,17 @@ public:
 
     [[nodiscard]] double getProgress() const;
     [[nodiscard]] juce::String getStatus() const;
+    [[nodiscard]] bool isStatusError() const;
     [[nodiscard]] juce::String getSourceName() const;
     [[nodiscard]] juce::File getSourceFile() const;
     [[nodiscard]] bool isSeparating() const;
+    [[nodiscard]] stemforge::SeparationResult getCurrentResult() const;
 
 private:
     void workerProgress (double fraction, const juce::String& stage) override;
     void workerCompleted (const stemforge::SeparationResult& result) override;
     void workerFailed (const juce::String& message) override;
-    void updateStatus (double fraction, const juce::String& message);
+    void updateStatus (double fraction, const juce::String& message, bool isError = false);
     bool restoreManifest (const juce::File& manifest, const juce::File& storedSource);
     juce::File cacheRoot() const;
 
@@ -68,6 +70,7 @@ private:
     stemforge::StemMixer mixer;
     mutable juce::CriticalSection stateLock;
     double progress = 0.0;
+    bool statusIsError = false;
     juce::String status { "Drop a WAV, FLAC, or MP3 file to begin." };
     juce::File currentSource;
 

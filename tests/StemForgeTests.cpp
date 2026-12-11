@@ -3,6 +3,7 @@
 #define REQUIRE(condition) do { if (!(condition)) { std::cerr << "Check failed at line " << __LINE__ << std::endl; return 1; } } while (false)
 #include "../src/SafePaths.h"
 #include "../src/StemMixer.h"
+#include "../src/StemPeaks.h"
 
 namespace
 {
@@ -131,6 +132,41 @@ int testMixer (const juce::File& folder)
     return 0;
 }
 
+int testPeaks (const juce::File& folder)
+{
+    // Half a second of silence, then half a second of sound.
+    const auto result = stemsIn (folder, 1.0);
+    juce::AudioBuffer<float> audio (2, static_cast<int> (sampleRate));
+    audio.clear();
+    const auto half = audio.getNumSamples() / 2;
+    juce::FloatVectorOperations::fill (audio.getWritePointer (1, half), -stemLevel, half);
+    for (const auto& stem : result.stems)
+        REQUIRE (writeStem (stem.file, audio));
+
+    stemforge::StemPeakLoader loader;
+    loader.load (result);
+    for (int wait = 0; wait < 1000 && loader.peaks() == nullptr; ++wait)
+        juce::Thread::sleep (5);
+    const auto peaks = loader.peaks();
+    REQUIRE (peaks != nullptr);
+    for (const auto& columns : *peaks)
+    {
+        REQUIRE (columns.size() == stemforge::peakColumns);
+        REQUIRE (columns.front() == 0.0f);
+        REQUIRE (columns[stemforge::peakColumns / 2 - 1] == 0.0f);
+        REQUIRE (near (columns[stemforge::peakColumns / 2], stemLevel));
+        REQUIRE (near (columns.back(), stemLevel));
+    }
+
+    // Clearing ends the reading at once, so the files can be deleted.
+    loader.load (result);
+    loader.clear();
+    REQUIRE (loader.peaks() == nullptr);
+    for (const auto& stem : result.stems)
+        REQUIRE (stem.file.deleteFile());
+    return 0;
+}
+
 // The first two stems cancel out exactly, so any sound means a seek left them at different places.
 int testSeeksKeepStemsTogether (const juce::File& folder)
 {
@@ -195,7 +231,8 @@ int main()
     const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
         .getNonexistentChildFile ("stemforge-native-tests", {}, false);
     REQUIRE (folder.createDirectory());
-    const auto failed = testTypes() != 0 || testMixer (folder) != 0 || testSeeksKeepStemsTogether (folder) != 0;
+    const auto failed = testTypes() != 0 || testMixer (folder) != 0 || testPeaks (folder) != 0
+                     || testSeeksKeepStemsTogether (folder) != 0;
     folder.deleteRecursively();
     return failed ? 1 : 0;
 }

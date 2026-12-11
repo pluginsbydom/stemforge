@@ -91,7 +91,7 @@ Every push is built and tested, but nothing is released until someone starts it:
 ./scripts/test.ps1
 ```
 
-The Python tests cover request validation, cache identity, safe output names, manifests, and incomplete-job cleanup. The native tests cover stem naming and mixer-state defaults. A real Demucs smoke test is opt-in because it downloads a large model and may take several minutes:
+The Python tests cover request validation, cache identity, safe output names, manifests, and incomplete-job cleanup. The native tests cover stem naming, the mixer and waveform reading. The build also makes `StemForgeUiSnapshot`, which draws the window in each of its states to the folder you pass it. A real Demucs smoke test is opt-in because it downloads a large model and may take several minutes:
 
 ```powershell
 ./scripts/test.ps1 -RunModelSmokeTest -AudioFile "C:\path\to\licensed-test.wav"
@@ -114,5 +114,7 @@ Events are `progress`, `complete`, or `error`. A complete event includes `manife
 StemForge's source code is under the [MIT license](LICENSE). It builds with JUCE under the AGPLv3, so the built plugin, app and installer are distributed under the [AGPLv3](installer/AGPL-3.0.txt). If you want to ship a closed-source build, you need your own [JUCE license](https://juce.com/get-juce/).
 
 **The AI model is not covered by these licenses and is for non-commercial use.** StemForge downloads `htdemucs_6s` from Hugging Face; no clear license for it has been published. [Demucs' author says](https://github.com/adefossez/demucs#license) it was trained on Meta's internal data, "which likely means CC-NC-BY".
+
+The Familjen Grotesk font is under the [SIL Open Font License](assets/fonts/OFL.txt).
 
 The installer includes every third-party license. VST is a registered trademark of Steinberg Media Technologies GmbH.
