@@ -2,6 +2,55 @@
 
 namespace stemforge
 {
+namespace
+{
+constexpr int channelsPerStem = 2;
+constexpr int totalChannels = channelsPerStem * static_cast<int> (stemCount);
+
+// All stems as one source, two channels each. One read-ahead buffer then serves them all: with one
+// each, a stem whose buffer refills late after a seek stays behind the others.
+class StemsSource final : public juce::PositionableAudioSource
+{
+public:
+    using Sources = std::array<std::unique_ptr<juce::AudioFormatReaderSource>, stemCount>;
+    explicit StemsSource (Sources stemSources) : sources (std::move (stemSources)) {}
+
+    void prepareToPlay (int, double) override {}
+    void releaseResources() override {}
+    bool isLooping() const override { return false; }
+    juce::int64 getNextReadPosition() const override { return sources.front()->getNextReadPosition(); }
+
+    juce::int64 getTotalLength() const override
+    {
+        juce::int64 longest = 0;
+        for (const auto& source : sources)
+            longest = juce::jmax (longest, source->getTotalLength());
+        return longest;
+    }
+
+    void setNextReadPosition (juce::int64 position) override
+    {
+        for (auto& source : sources)
+            source->setNextReadPosition (position);
+    }
+
+    void getNextAudioBlock (const juce::AudioSourceChannelInfo& info) override
+    {
+        jassert (info.buffer->getNumChannels() == totalChannels);
+        auto* const* channels = info.buffer->getArrayOfWritePointers();
+        for (std::size_t index = 0; index < stemCount; ++index)
+        {
+            juce::AudioBuffer<float> stem (channels + index * channelsPerStem, channelsPerStem,
+                                           info.startSample, info.numSamples);
+            sources[index]->getNextAudioBlock (juce::AudioSourceChannelInfo (stem));
+        }
+    }
+
+private:
+    Sources sources;
+};
+}
+
 StemMixer::StemMixer()
 {
     formatManager.registerBasicFormats();
@@ -20,9 +69,8 @@ void StemMixer::prepareToPlay (const int samplesPerBlockExpected, const double o
     const juce::ScopedLock audio (audioLock);
     blockSize = juce::jmax (1, samplesPerBlockExpected);
     deviceSampleRate = outputSampleRate > 0.0 ? outputSampleRate : 44100.0;
-    for (auto& transport : transports)
-        transport.prepareToPlay (blockSize, deviceSampleRate);
-    scratch.setSize (2, blockSize);
+    transport.prepareToPlay (blockSize, deviceSampleRate);
+    scratch.setSize (totalChannels, blockSize);
     audioWasPlaying = false;
     prepared = true;
 }
@@ -31,8 +79,7 @@ void StemMixer::releaseResources()
 {
     const juce::ScopedLock control (controlLock);
     const juce::ScopedLock audio (audioLock);
-    for (auto& transport : transports)
-        transport.releaseResources();
+    transport.releaseResources();
     prepared = false;
 }
 
@@ -56,19 +103,18 @@ void StemMixer::renderNextBlock (juce::AudioBuffer<float>& output)
                                       [] (const StemMixState& state) { return state.solo; });
 
     const auto numSamples = output.getNumSamples();
-    scratch.setSize (output.getNumChannels(), numSamples, false, false, true);
+    scratch.setSize (totalChannels, numSamples, false, false, true);
+    transport.getNextAudioBlock (juce::AudioSourceChannelInfo (&scratch, 0, numSamples));
 
     for (std::size_t index = 0; index < stemCount; ++index)
     {
-        juce::AudioSourceChannelInfo info (&scratch, 0, numSamples);
-        transports[index].getNextAudioBlock (info);
-
         const auto audible = ! states[index].muted && (! anySolo || states[index].solo);
         if (! audible)
             continue;
 
-        for (int channel = 0; channel < output.getNumChannels(); ++channel)
-            output.addFrom (channel, 0, scratch, channel, 0, numSamples, states[index].gain);
+        const auto firstChannel = static_cast<int> (index) * channelsPerStem;
+        for (int channel = 0; channel < juce::jmin (channelsPerStem, output.getNumChannels()); ++channel)
+            output.addFrom (channel, 0, scratch, firstChannel + channel, 0, numSamples, states[index].gain);
     }
 
     if (fadeOut)
@@ -87,8 +133,8 @@ bool StemMixer::load (const SeparationResult& result, juce::String& error)
         return false;
     }
 
-    std::array<std::unique_ptr<juce::AudioFormatReaderSource>, stemCount> newSources;
-    std::array<double, stemCount> sourceRates {};
+    StemsSource::Sources newSources;
+    auto sourceRate = 0.0;
     for (std::size_t index = 0; index < stemCount; ++index)
     {
         auto reader = std::unique_ptr<juce::AudioFormatReader> (formatManager.createReaderFor (result.stems[index].file));
@@ -97,20 +143,22 @@ bool StemMixer::load (const SeparationResult& result, juce::String& error)
             error = "Could not open " + result.stems[index].file.getFileName() + ".";
             return false;
         }
-        sourceRates[index] = reader->sampleRate;
+        if (index > 0 && reader->sampleRate != sourceRate)
+        {
+            error = "The cached stems have different sample rates.";
+            return false;
+        }
+        sourceRate = reader->sampleRate;
         newSources[index] = std::make_unique<juce::AudioFormatReaderSource> (reader.release(), true);
     }
 
     const juce::ScopedLock control (controlLock);
     const juce::ScopedLock audio (audioLock);
     unload();
-    readerSources = std::move (newSources);
-    for (std::size_t index = 0; index < stemCount; ++index)
-    {
-        transports[index].setSource (readerSources[index].get(), 32768, &readAheadThread, sourceRates[index], 2);
-        if (prepared)
-            transports[index].prepareToPlay (blockSize, deviceSampleRate);
-    }
+    stemsSource = std::make_unique<StemsSource> (std::move (newSources));
+    transport.setSource (stemsSource.get(), 32768, &readAheadThread, sourceRate, totalChannels);
+    if (prepared)
+        transport.prepareToPlay (blockSize, deviceSampleRate);
     currentResult = result;
     loaded = true;
     return true;
@@ -123,10 +171,8 @@ void StemMixer::unload()
     playing.store (false);
     audioWasPlaying = false;
     loaded = false;
-    for (auto& transport : transports)
-        transport.setSource (nullptr);
-    for (auto& source : readerSources)
-        source.reset();
+    transport.setSource (nullptr);
+    stemsSource.reset();
     currentResult = {};
 }
 
@@ -138,10 +184,8 @@ void StemMixer::play()
 
     const juce::ScopedLock audio (audioLock);
     if (positionSeconds() >= durationSeconds() - 0.01)
-        for (auto& transport : transports)
-            transport.setPosition (0.0);
-    for (auto& transport : transports)
-        transport.start();
+        transport.setPosition (0.0);
+    transport.start();
     playing.store (true);
 }
 
@@ -157,14 +201,13 @@ void StemMixer::setPositionSeconds (const double seconds)
     const juce::ScopedLock control (controlLock);
     const juce::ScopedLock audio (audioLock);
     const auto position = juce::jlimit (0.0, durationSeconds(), seconds);
-    for (auto& transport : transports)
-        transport.setPosition (position);
+    transport.setPosition (position);
 }
 
 double StemMixer::positionSeconds() const
 {
     const juce::ScopedLock control (controlLock);
-    return transports.front().getCurrentPosition();
+    return transport.getCurrentPosition();
 }
 
 double StemMixer::durationSeconds() const
@@ -176,7 +219,7 @@ double StemMixer::durationSeconds() const
 bool StemMixer::isPlaying() const
 {
     const juce::ScopedLock control (controlLock);
-    return playing.load() && transports.front().isPlaying();
+    return playing.load() && transport.isPlaying();
 }
 
 bool StemMixer::hasStems() const

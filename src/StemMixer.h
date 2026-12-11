@@ -38,8 +38,8 @@ public:
 private:
     juce::AudioFormatManager formatManager;
     juce::TimeSliceThread readAheadThread { "StemForge stem disk reader" };
-    std::array<std::unique_ptr<juce::AudioFormatReaderSource>, stemCount> readerSources;
-    std::array<juce::AudioTransportSource, stemCount> transports;
+    std::unique_ptr<juce::PositionableAudioSource> stemsSource;
+    juce::AudioTransportSource transport;
     std::array<std::atomic<StemMixState>, stemCount> mixStates;
     std::atomic<bool> playing { false };
     SeparationResult currentResult;

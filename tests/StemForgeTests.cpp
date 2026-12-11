@@ -9,11 +9,9 @@ constexpr double sampleRate = 48000.0;
 constexpr int blockSize = 480;
 constexpr float stemLevel = 0.1f;
 
-bool writeStem (const juce::File& file)
+bool writeStem (const juce::File& file, const juce::AudioBuffer<float>& audio)
 {
-    juce::AudioBuffer<float> audio (2, static_cast<int> (sampleRate) * 2);
-    for (int channel = 0; channel < 2; ++channel)
-        juce::FloatVectorOperations::fill (audio.getWritePointer (channel), stemLevel, audio.getNumSamples());
+    file.deleteFile();
     std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
     if (stream == nullptr)
         return false;
@@ -54,18 +52,26 @@ int testTypes()
     return 0;
 }
 
-int testMixer (const juce::File& folder)
+stemforge::SeparationResult stemsIn (const juce::File& folder, const double seconds)
 {
     stemforge::SeparationResult result;
     result.manifestFile = folder.getChildFile ("stems.json");
-    result.durationSeconds = 2.0;
-    REQUIRE (result.manifestFile.replaceWithText ("{}"));
+    result.manifestFile.replaceWithText ("{}");
+    result.durationSeconds = seconds;
     for (std::size_t index = 0; index < stemforge::stemCount; ++index)
-    {
         result.stems[index] = { stemforge::stemNames[index],
                                 folder.getChildFile (juce::String (stemforge::stemNames[index]) + ".wav") };
-        REQUIRE (writeStem (result.stems[index].file));
-    }
+    return result;
+}
+
+int testMixer (const juce::File& folder)
+{
+    const auto result = stemsIn (folder, 2.0);
+    juce::AudioBuffer<float> constant (2, static_cast<int> (sampleRate) * 2);
+    for (int channel = 0; channel < 2; ++channel)
+        juce::FloatVectorOperations::fill (constant.getWritePointer (channel), stemLevel, constant.getNumSamples());
+    for (const auto& stem : result.stems)
+        REQUIRE (writeStem (stem.file, constant));
 
     stemforge::StemMixer mixer;
     mixer.prepareToPlay (blockSize, sampleRate);
@@ -123,6 +129,42 @@ int testMixer (const juce::File& folder)
     REQUIRE (renderedPeak (mixer) == 0.0f);
     return 0;
 }
+
+// The first two stems cancel out exactly, so any sound means a seek left them at different places.
+int testSeeksKeepStemsTogether (const juce::File& folder)
+{
+    const auto result = stemsIn (folder, 20.0);
+    juce::Random random (1);
+    juce::AudioBuffer<float> noise (2, static_cast<int> (sampleRate) * 20);
+    for (int channel = 0; channel < 2; ++channel)
+        for (int sample = 0; sample < noise.getNumSamples(); ++sample)
+            noise.setSample (channel, sample, random.nextFloat() - 0.5f);
+    for (const auto& stem : result.stems)
+        REQUIRE (writeStem (stem.file, noise));
+    noise.applyGain (-1.0f);
+    REQUIRE (writeStem (result.stems[1].file, noise));
+
+    stemforge::StemMixer mixer;
+    mixer.prepareToPlay (blockSize, sampleRate);
+    juce::String error;
+    REQUIRE (mixer.load (result, error));
+    for (std::size_t index = 2; index < stemforge::stemCount; ++index)
+        mixer.setMixState (index, { 1.0f, true, false });
+
+    mixer.play();
+    for (int seek = 0; seek < 60; ++seek)
+    {
+        mixer.setPositionSeconds (random.nextDouble() * 18.0);
+        for (int block = 0; block < 10; ++block)
+        {
+            REQUIRE (renderedPeak (mixer) < 0.0001f);
+            juce::Thread::sleep (3);
+        }
+    }
+    mixer.setMixState (1, { 1.0f, true, false });
+    REQUIRE (renderedPeak (mixer) > 0.1f);
+    return 0;
+}
 }
 
 int main()
@@ -131,7 +173,7 @@ int main()
     const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
         .getNonexistentChildFile ("stemforge-native-tests", {}, false);
     REQUIRE (folder.createDirectory());
-    const auto failed = testTypes() != 0 || testMixer (folder) != 0;
+    const auto failed = testTypes() != 0 || testMixer (folder) != 0 || testSeeksKeepStemsTogether (folder) != 0;
     folder.deleteRecursively();
     return failed ? 1 : 0;
 }
