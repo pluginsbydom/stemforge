@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
 
+# The worker's libraries (PyTorch, llvmlite) come for Apple Silicon only. Ignored on Windows.
+set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "")
+set(CMAKE_OSX_DEPLOYMENT_TARGET 14.0 CACHE STRING "")
+
 project(StemForge VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -53,6 +57,7 @@ target_sources(StemForge PRIVATE
     src/PluginEditor.h
     src/PluginProcessor.cpp
     src/PluginProcessor.h
+    src/AppPaths.h
     src/SafePaths.h
     src/StemMixer.cpp
     src/StemMixer.h
@@ -133,11 +138,27 @@ if(STEMFORGE_BUILD_TESTS)
     target_compile_definitions(StemForgeUiSnapshot PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
     juce_generate_juce_header(StemForgeUiSnapshot)
 
-    if(WIN32)
+    if(WIN32 OR APPLE)
         add_executable(StemForgeVstSmoke tests/VstBundleSmoke.cpp)
         add_dependencies(StemForgeVstSmoke StemForge_VST3)
         add_test(NAME StemForgeVstBundleLoads
                  COMMAND StemForgeVstSmoke "$<TARGET_FILE:StemForge_VST3>")
     endif()
-endif()
 
+    if(APPLE)
+        juce_add_console_app(StemForgeWorkerTests PRODUCT_NAME "StemForgeWorkerTests")
+        target_sources(StemForgeWorkerTests PRIVATE
+            tests/WorkerClientTests.cpp
+            src/AppPaths.h
+            src/WorkerClient.cpp
+            src/WorkerClient.h
+            src/StemTypes.h
+        )
+        target_link_libraries(StemForgeWorkerTests PRIVATE juce::juce_audio_formats juce::juce_core juce::juce_events)
+        target_compile_definitions(StemForgeWorkerTests PRIVATE
+            JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 JUCE_MODAL_LOOPS_PERMITTED=1
+            STEMFORGE_DEV_WORKER=1 STEMFORGE_WORKER_SCRIPT="")
+        juce_generate_juce_header(StemForgeWorkerTests)
+        add_test(NAME StemForgeWorkerTests COMMAND StemForgeWorkerTests)
+    endif()
+endif()

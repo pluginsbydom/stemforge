@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "AppPaths.h"
 #include "SafePaths.h"
 
 namespace
@@ -80,9 +81,7 @@ juce::AudioProcessorEditor* StemForgeAudioProcessor::createEditor()
 
 juce::File StemForgeAudioProcessor::cacheRoot() const
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-        .getChildFile ("StemForge")
-        .getChildFile ("cache");
+    return stemforge::userDataFolder().getChildFile ("cache");
 }
 
 bool StemForgeAudioProcessor::startSeparation (const juce::File& source, const bool forceReprocess)
