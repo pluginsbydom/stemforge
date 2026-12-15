@@ -16,9 +16,9 @@ The first separation downloads the AI model, so it needs an internet connection.
 2. StemForge fingerprints the file and reuses an existing compatible cache entry when possible.
 3. The local worker selects CUDA when available and otherwise uses the CPU.
 4. Preview the six stems with gain, mute, and solo controls.
-5. Export aligned 32-bit float WAV files and drag them into FL Studio.
+5. Export aligned 32-bit float WAV files and drag them into your DAW.
 
-The preview transport is intentionally independent of the FL Studio timeline. Guitar and piano separation are experimental limitations of `htdemucs_6s`, not post-processing defects in StemForge.
+The preview transport is intentionally independent of the DAW timeline. Guitar and piano separation are experimental limitations of `htdemucs_6s`, not post-processing defects in StemForge.
 
 ## Prerequisites
 
