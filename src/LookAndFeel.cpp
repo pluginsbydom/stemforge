@@ -4,6 +4,9 @@
  #define WIN32_LEAN_AND_MEAN
  #define NOMINMAX
  #include <windows.h>
+#elif JUCE_MAC
+ #include <objc/message.h>
+ #include <objc/runtime.h>
 #endif
 
 namespace stemforge
@@ -75,6 +78,12 @@ bool animationsEnabled()
     BOOL enabled = TRUE;
     SystemParametersInfoW (SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0);
     return enabled != FALSE;
+#elif JUCE_MAC
+    const auto workspace = reinterpret_cast<id (*) (Class, SEL)> (objc_msgSend) (
+        objc_getClass ("NSWorkspace"), sel_registerName ("sharedWorkspace"));
+    const auto reduced = reinterpret_cast<BOOL (*) (id, SEL)> (objc_msgSend) (
+        workspace, sel_registerName ("accessibilityDisplayShouldReduceMotion"));
+    return ! reduced;
 #else
     return true;
 #endif

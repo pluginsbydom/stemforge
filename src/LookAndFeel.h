@@ -32,7 +32,7 @@ juce::Font font (float size, Weight weight = Weight::medium);
 enum class ButtonStyle { outline, filled, quiet };
 void setButtonStyle (juce::Button&, ButtonStyle);
 
-// False when Windows is set to show no animations.
+// False when the system is set to show no animations.
 bool animationsEnabled();
 
 struct Typefaces

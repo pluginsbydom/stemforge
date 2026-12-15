@@ -207,18 +207,28 @@ int testSeeksKeepStemsTogether (const juce::File& folder)
 int testSafePaths()
 {
     using namespace stemforge;
-    const juce::File root ("C:\\cache");
+#if JUCE_WINDOWS
+    const juce::String drive = "C:\\";
+#else
+    const juce::String drive = "/";
+#endif
+    const juce::File root (drive + "cache");
     for (const auto* path : { "\\\\server\\share\\manifest.json", "//server/share/manifest.json", "\\/server\\share\\manifest.json",
                               " \\\\server\\share\\manifest.json", "\\\\?\\UNC\\server\\share\\manifest.json", "manifest.json", "" })
     {
         REQUIRE (localFileFromProject (path) == juce::File());
         REQUIRE (cachedManifestFromProject (path, root) == juce::File());
     }
-    REQUIRE (localFileFromProject ("D:\\Music\\song.wav") == juce::File ("D:\\Music\\song.wav"));
-    REQUIRE (cachedManifestFromProject ("C:\\cache\\abc\\manifest.json", root) == juce::File ("C:\\cache\\abc\\manifest.json"));
-    REQUIRE (cachedManifestFromProject ("C:\\cache\\..\\other\\manifest.json", root) == juce::File());
-    REQUIRE (cachedManifestFromProject ("C:\\other\\manifest.json", root) == juce::File());
-    REQUIRE (cachedManifestFromProject ("C:\\cache\\abc\\other.json", root) == juce::File());
+#if ! JUCE_WINDOWS
+    for (const auto* path : { "/net/server/share/manifest.json", "/cache/../net/server/manifest.json", "/Network/Servers/server/manifest.json",
+                              "~/manifest.json", "C:\\cache\\abc\\manifest.json" })
+        REQUIRE (localFileFromProject (path) == juce::File());
+#endif
+    REQUIRE (localFileFromProject (drive + "Music/song.wav") == juce::File (drive + "Music").getChildFile ("song.wav"));
+    REQUIRE (cachedManifestFromProject (drive + "cache/abc/manifest.json", root) == root.getChildFile ("abc").getChildFile ("manifest.json"));
+    REQUIRE (cachedManifestFromProject (drive + "cache/../other/manifest.json", root) == juce::File());
+    REQUIRE (cachedManifestFromProject (drive + "other/manifest.json", root) == juce::File());
+    REQUIRE (cachedManifestFromProject (drive + "cache/abc/other.json", root) == juce::File());
     return 0;
 }
 

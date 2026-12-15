@@ -1,12 +1,15 @@
 # StemForge
 
-StemForge is a free Windows VST® plugin (VST3) and standalone app that separates a local song into synchronized vocals, drums, bass, guitar, piano, and other stems. The UI stays inside JUCE while a separate Python process runs Demucs, so model loading and inference never happen on the DAW audio thread.
+StemForge is a free Windows and macOS VST® plugin (VST3) and standalone app that separates a local song into synchronized vocals, drums, bass, guitar, piano, and other stems. The UI stays inside JUCE while a separate Python process runs Demucs, so model loading and inference never happen on the DAW audio thread.
 
 ## Install
 
-**[Download the StemForge installer](https://github.com/pluginsbydom/stemforge/releases/latest/download/StemForge-Setup.exe)** and run it, then rescan plugins in your DAW. Requires 64-bit Windows 10 or 11.
+Download the installer, run it, then rescan plugins in your DAW.
 
-The installer is not code-signed, so Windows may warn about an unknown publisher. Older versions and SHA256 checksums are on the [Releases](https://github.com/pluginsbydom/stemforge/releases) page.
+- **[Windows](https://github.com/pluginsbydom/stemforge/releases/latest/download/StemForge-Setup.exe)**: 64-bit Windows 10 or 11. The installer is not code-signed, so Windows may warn about an unknown publisher.
+- **[macOS](https://github.com/pluginsbydom/stemforge/releases/latest/download/StemForge-macOS.pkg)**: macOS 14 or newer on Apple Silicon. The installer is not signed with an Apple Developer ID, so macOS blocks it at first: open it once, then go to **System Settings > Privacy & Security** and click **Open Anyway**.
+
+Older versions and SHA256 checksums are on the [Releases](https://github.com/pluginsbydom/stemforge/releases) page.
 
 The first separation downloads the AI model, so it needs an internet connection. After that, your audio never leaves your computer.
 
@@ -82,8 +85,8 @@ The result is in `installer/build/out`.
 Every push is built and tested, but nothing is released until someone starts it:
 
 1. Raise the version in `CMakeLists.txt` and push it to `master`.
-2. Run the **Release** workflow from the Actions tab, or `gh workflow run release.yml`. It builds the installer into a draft release.
-3. Try that installer in a DAW, then publish the draft.
+2. Run the **Release** workflow from the Actions tab, or `gh workflow run release.yml`. It builds both installers into a draft release.
+3. Try the installers in a DAW, then publish the draft.
 
 ## Tests
 
@@ -95,6 +98,25 @@ The Python tests cover request validation, cache identity, safe output names, ma
 
 ```powershell
 ./scripts/test.ps1 -RunModelSmokeTest -AudioFile "C:\path\to\licensed-test.wav"
+```
+
+## macOS
+
+Needs an Apple Silicon Mac with macOS 14 or newer, the Xcode command line tools, and `brew install cmake ninja python@3.11`. Each PowerShell script has a shell version:
+
+```sh
+./scripts/bootstrap-worker.sh
+./scripts/build.sh               # add --dev-worker to run the worker from this checkout
+./scripts/test.sh
+./scripts/package-worker.sh
+./scripts/install-vst3.sh --worker
+./scripts/build-installer.sh     # makes installer/build/out/StemForge-macOS.pkg
+```
+
+The per-user VST3 goes to `~/Library/Audio/Plug-Ins/VST3`, and the worker and cache below `~/Library/Application Support/StemForge`. To remove what the installer added:
+
+```sh
+sudo rm -rf /Applications/StemForge.app /Library/Audio/Plug-Ins/VST3/StemForge.vst3 "/Library/Application Support/Plugins by Dom/StemForge"
 ```
 
 ## Worker protocol
